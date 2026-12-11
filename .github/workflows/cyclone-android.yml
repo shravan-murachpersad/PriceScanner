@@ -17,17 +17,16 @@ jobs:
       run:
         working-directory: meteofrance-android
     steps:
-      - uses: actions/checkout@v5
+      - id: checkout
+        uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: android-actions/setup-android@v3
-
-      - name: Build debug APK
+      # ubuntu-latest already ships Java 17 and the Android SDK (ANDROID_HOME).
+      - id: build
+        name: Build debug APK
         run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME ANDROID_HOME=$ANDROID_HOME"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
           set +e
           ./gradlew --no-daemon assembleDebug > build.log 2>&1
@@ -35,15 +34,20 @@ jobs:
           set -e
           cat build.log
           if [ $rc -ne 0 ]; then
-            # Surface the end of the log as an annotation so it is readable via the checks API.
             msg=$(grep -v '^\s*at ' build.log | tail -n 60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
-            echo "::error title=Gradle build failed::$msg"
+            echo "::warning title=Gradle build failed::$msg"
             exit $rc
           fi
           cp app/build/outputs/apk/debug/app-debug.apk CycloneTool.apk
+          ls -la CycloneTool.apk
 
-      - name: Upload APK as workflow artifact
+      - id: upload
+        name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: CycloneTool-apk
           path: meteofrance-android/CycloneTool.apk
+
+      - name: Report step results
+        if: always()
+        run: echo "::warning title=Step results::checkout=${{ steps.checkout.outcome }} build=${{ steps.build.outcome }} upload=${{ steps.upload.outcome }}"
